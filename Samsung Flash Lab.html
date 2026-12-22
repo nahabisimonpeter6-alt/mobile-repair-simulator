@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Samsung Flash Lab</title>
+<meta name="claude:search" content="A 3D practice bench for learning to flash Samsung Galaxy A series phones. Step through the Odin PC method or the no-PC options with an animated phone, laptop and USB-C cable.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#dfe4ea;--card:#fff;--ink:#14202e;--mute:#536273;--blue:#1457d9;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111a26;--card:#1a2636;--ink:#eaf1fa;--mute:#9fb0c4;--blue:#5b93ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111a26;--card:#1a2636;--ink:#eaf1fa;--mute:#9fb0c4;--blue:#5b93ff;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif;display:flex}
+#view{flex:1;min-width:0;touch-action:none;cursor:grab}canvas{display:block}
+aside{width:360px;background:var(--card);padding:18px;overflow:auto}
+h1{font-size:20px;margin:0 0 10px}h2{font-size:17px;margin:14px 0 6px}
+button{font:inherit;border:1px solid var(--mute);background:none;color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}p{margin:6px 0}small{color:var(--mute)}
+#warn{border-left:3px solid #e0a100;padding-left:10px}
+@media(max-width:760px){body{flex-direction:column}#view{flex:none;height:52%}aside{width:100%;flex:1;min-height:0}}
+</style></head><body>
+<div id="view"></div>
+<aside><h1>Samsung Flash Lab</h1>
+<div class="row"><button id="mpc">With a PC (Odin)</button><button id="mno">Without a PC</button></div>
+<h2 id="t"></h2><p id="d"></p><p id="warn"></p>
+<div class="row"><button id="prev">Back</button><button id="next" class="on">Next step</button><button id="play">Replay</button></div>
+<p><small id="n"></small></p>
+<p><small>Drag to rotate, scroll or pinch to zoom. Screens are simplified; menu names vary by model. Flashing needs no screwdrivers or tweezers, those are for hardware repair. Use only on a phone you own or have permission to service.</small></p></aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),V=$('view'),T=THREE;
+const R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;V.appendChild(R.domElement);
+const S=new T.Scene(),C=new T.PerspectiveCamera(36,1,.1,100);
+// studio reflections
+const E=new T.Scene();E.background=new T.Color(0x445060);
+[[0,8,0,10,1,10],[-8,2,3,1,6,4],[8,3,-2,1,5,5],[0,3,9,7,3,1]].forEach(a=>{const m=new T.Mesh(new T.BoxGeometry(a[3],a[4],a[5]),new T.MeshBasicMaterial({color:0xffffff}));m.position.set(a[0],a[1],a[2]);E.add(m)});
+S.environment=new T.PMREMGenerator(R).fromScene(E,.04).texture;
+S.add(new T.HemisphereLight(0xffffff,0x334455,.35));
+const L=new T.DirectionalLight(0xffffff,.9);L.position.set(5,10,7);L.castShadow=true;L.shadow.mapSize.set(2048,2048);
+Object.assign(L.shadow.camera,{left:-12,right:12,top:12,bottom:-12});S.add(L);
+const mat=(c,m=0,r=.5)=>new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),metalness:m,roughness:r});
+function add(g,m,x=0,y=0,z=0,p=S){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+function slab(w,h,d,r){const s=new T.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(-x-r,y);s.quadraticCurveTo(-x,y,-x,y+r);s.lineTo(-x,-y-r);s.quadraticCurveTo(-x,-y,-x-r,-y);s.lineTo(x+r,-y);s.quadraticCurveTo(x,-y,x,-y-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:4,curveSegments:16});g.translate(0,0,-d/2);return g}
+function screen(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;return{c,x:c.getContext('2d'),t,m:new T.MeshBasicMaterial({map:t,toneMapped:false})}}
+const floor=add(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.25}),0,-.03);floor.rotation.x=-Math.PI/2;
+add(slab(17,8,.1,.6),mat('#27405c',0,.9),1.5,-.14,0).rotation.x=-Math.PI/2;
+// phone
+const P=new T.Group();P.position.set(-2.2,3.9,0);S.add(P);
+add(slab(3,6.4,.28,.38),mat('#8c98ad',.9,.28),0,0,0,P);
+add(slab(2.92,6.32,.02,.36),mat('#05070a',.2,.05),0,0,.17,P);
+const ps=screen(360,780);add(new T.PlaneGeometry(2.76,5.98),ps.m,0,0,.23,P);
+add(new T.CircleGeometry(.07,24),mat('#000',.5,.1),0,2.82,.235,P);
+add(slab(2.9,6.3,.02,.36),mat('#b9c6dc',.5,.3),0,0,-.17,P);
+[2.55,1.85,1.15].forEach(y=>{const k=(r,h,m,z)=>add(new T.CylinderGeometry(r,r,h,32),m,.85,y,z,P).rotation.x=Math.PI/2;k(.3,.14,mat('#c9d1dd',1,.2),-.27);k(.23,.16,mat('#07090d',.3,.05),-.28);k(.09,.17,mat('#16305c',.8,.05),-.29)});
+const key=(y,h)=>add(new T.BoxGeometry(.1,h,.15),mat('#aab4c6',.9,.25),1.55,y,0,P);
+const K={up:key(1.55,.55),dn:key(.95,.55),pw:key(.1,.6)};
+add(slab(.42,.13,.02,.06),mat('#05070a'),0,-3.24,0,P).rotation.x=Math.PI/2;
+// laptop
+const Lp=new T.Group();Lp.position.set(4.3,0,-.3);Lp.rotation.y=-.3;S.add(Lp);
+const al=mat('#777f8b',.85,.35);
+add(slab(5.6,3.7,.14,.18),al,0,.12,.6,Lp).rotation.x=-Math.PI/2;
+for(let r=0;r<5;r++)for(let c=0;c<13;c++)add(new T.BoxGeometry(.3,.05,.28),mat('#12161c',.2,.6),-2.28+c*.38,.25,-.45+r*.35,Lp);
+add(new T.BoxGeometry(1.8,.02,.9),mat('#616975',.7,.4),0,.24,1.85,Lp);
+const lid=new T.Group();lid.position.set(0,.25,-1.2);lid.rotation.x=-.18;Lp.add(lid);
+add(slab(5.6,3.6,.08,.15),al,0,1.8,0,lid);
+const ls=screen(800,500);add(new T.PlaneGeometry(5.3,3.3),ls.m,0,1.8,.1,lid);
+// USB cable
+const white=mat('#eef0f2',0,.35),plug=new T.Group();S.add(plug);
+add(slab(.55,.6,.14,.07),white,0,-.3,0,plug);add(slab(.36,.3,.08,.04),mat('#d0d4da',1,.2),0,.12,0,plug);
+let cable,prog=0;
+function setCable(k){plug.position.set(-2.2,k*.57-.0+ (1-k)*.25,(1-k)*2.2);plug.rotation.x=(1-k)*1.45;
+const q=new T.Vector3(0,-.58,0).applyEuler(plug.rotation).add(plug.position);q.y=Math.max(q.y,.06);
+const c=new T.CatmullRomCurve3([q,new T.Vector3(-1.7,.08,1.2+(1-k)*1.4),new T.Vector3(0,.08,2),new T.Vector3(1.6,.2,.8)]);
+if(cable){S.remove(cable);cable.geometry.dispose()}cable=add(new T.TubeGeometry(c,60,.07,10),white)}
+// screen drawing
+function text(x,s,X,Y,z=22,c='#fff',w=400){x.fillStyle=c;x.font=w+' '+z+'px system-ui,sans-serif';x.fillText(s,X,Y)}
+function phone(k,p){const x=ps.x;const fill=c=>{x.fillStyle=c;x.fillRect(0,0,360,780)};const lines=(a,y,z=21,c='#fff')=>a.forEach((s,i)=>text(x,s,28,y+i*44,z,c));
+if(k=='off')fill('#000');
+else if(k=='warn'){fill('#0a86c9');text(x,'Warning',28,110,40,'#fff',700);lines(['A custom OS can cause critical','problems on phone and apps.','','Volume up: Continue','Volume down: Cancel (restart)'],200,19)}
+else if(k=='dl'){fill('#04101c');text(x,p>=1?'Restarting…':'Downloading…',80,360,28,'#5ee08a',700);text(x,'Do not turn off target',70,405,21);x.fillStyle='#234';x.fillRect(40,450,280,14);x.fillStyle='#5ee08a';x.fillRect(40,450,280*p,14)}
+else if(k=='boot'){fill('#000');text(x,'SAMSUNG',92,390,36,'#fff',700);text(x,'First start can take several minutes',30,700,18,'#999')}
+else{fill('#f2f3f7');const a={backup:['Back up data','Photos and videos','Contacts','Google account sign-in','Samsung account sign-in'],info:['About phone','Model name: Galaxy A series','Model number: SM-A…','Software information','Baseband / binary number'],maint:['Device care','Maintenance mode','Needs a screen lock','Turn off "Create log"','[ Turn on ]'],update:['Software update','Download and install','Wi-Fi on','Battery charged','[ Install now ]'],reset:['Reset','Factory data reset','This erases everything','Know your Google password','[ Reset ]'],home:['Galaxy','Setup complete','Check IMEI and signal','Check Wi-Fi and camera']}[k];
+text(x,a[0],28,110,34,'#101828',700);a.slice(1).forEach((s,i)=>{x.fillStyle='#fff';x.fillRect(16,170+i*88,328,70);text(x,s,32,213+i*88,19,'#101828')})}
+ps.t.needsUpdate=true}
+function pc(k,p){const x=ls.x;x.fillStyle='#e9edf3';x.fillRect(0,0,800,500);x.fillStyle='#1b2a41';x.fillRect(0,0,800,48);
+text(x,k=='idle'?'Desktop':k=='fw'?'Firmware folder':'Odin3',18,32,22,'#fff',700);
+if(k=='fw')['firmware.zip  (match model + region)','BL_….tar.md5','AP_….tar.md5','CP_….tar.md5','CSC_….tar.md5   (erases data)','HOME_CSC_….tar.md5   (keeps data)'].forEach((s,i)=>text(x,s,40,100+i*55,24,'#142033'));
+if(k=='idle')text(x,'Install Samsung USB driver, then open Odin',130,260,26,'#142033');
+if(['odin','load','run','pass'].includes(k)){x.fillStyle=k=='pass'?'#21a366':k=='run'?'#f2c200':'#1677d2';x.fillRect(30,70,220,60);text(x,k=='pass'?'PASS!':k=='run'?Math.round(p*100)+'%':'ID:COM added',50,110,26,'#fff',700);
+['BL','AP','CP','CSC'].forEach((s,i)=>{x.fillStyle='#fff';x.fillRect(30,160+i*55,740,42);text(x,s,44,188+i*55,20,'#142033',700);if(k!='odin')text(x,(i==3?'HOME_CSC':s)+'_….tar.md5',120,188+i*55,19,'#142033')});
+text(x,'Auto Reboot ✓    F. Reset Time ✓    Re-Partition ✗',40,410,20,'#142033');x.fillStyle='#ccd';x.fillRect(30,440,740,22);x.fillStyle='#21a366';x.fillRect(30,440,740*(k=='pass'?1:k=='run'?p:0),22)}
+ls.t.needsUpdate=true}
+// steps: title, text, warning, phone, pc, keys, cable(0 out,1 move in,2 in)
+const PC=[
+['Back up first','Copy photos, contacts and files off the phone. Write down your Google account and password.','After a reset the phone can ask for that Google account. Without it you are locked out.','backup','idle'],
+['Identify the phone','Settings, About phone. Note the model number (SM-…), then open Software information and note the baseband version. Note your region code too.','Never flash another model’s firmware. A lower binary number than the phone has will fail.','info','idle'],
+['Get firmware and tools','On the PC, download stock firmware for your exact model and region (Frija fetches it from Samsung’s servers). Extract the zip. Install the Samsung USB driver and get Odin from a source you trust.','Odin is Samsung’s internal tool, so copies online are unofficial and some carry malware.','info','fw'],
+['Turn on Maintenance mode','Needed on One UI 8.5 and later: Settings, Device care, Maintenance mode, Turn on. The phone restarts. Skip on older software.','If the phone cannot start and shows only a blue screen later, use Smart Switch emergency recovery or a service centre.','maint','idle'],
+['Power off','Shut the phone down fully. Connect the cable to the PC only, not yet to the phone.','Charge to at least 50% as a safe margin.','off','idle',['pw']],
+['Hold both volume keys, plug in','Hold Volume up and Volume down together, then insert the USB cable. Release at the blue warning.','Use a data cable, not a charge-only one.','warn','odin',['up','dn'],1],
+['Continue to Download mode','Press Volume up once. Odin should show a blue ID:COM box.','Do not long-press: that is bootloader unlock on models that allow it.','dl','odin',['up'],2],
+['Load the four files','In Odin put each file in its slot: BL, AP, CP and CSC. Pick HOME_CSC to keep data, or CSC for a clean wipe. AP takes a while to verify.','Leave Re-Partition unticked.','dl','load',[],2],
+['Press Start and wait','Watch the progress bar on both screens.','Do not unplug, press keys or close Odin while it runs.','dl','run',[],2],
+['PASS and first boot','Odin shows PASS and the phone restarts by itself. Unplug once it is booting. If it shows FAIL, read the log before retrying.','If Maintenance mode is still on, exit it from its notification.','boot','pass',[],2],
+['Check the phone','Finish setup, then test signal, IMEI, Wi-Fi, camera and charging.','A boot loop after HOME_CSC may need a factory reset, which erases data.','home','pass']];
+const NO=[
+['Know the limit','Without a PC you can install official updates and reset the phone. You cannot reliably flash a full firmware package; that needs Odin and a PC.','Apps promising full flashing from another phone are risky and can brick it.','info','idle'],
+PC[0],
+['Update over the air','Settings, Software update, Download and install. This installs official Samsung software and normally keeps your data.','Keep Wi-Fi and power connected.','update','idle'],
+['Factory reset, if the software is faulty','Settings, General management, Reset, Factory data reset. This clears the data but does not change the firmware version.','Everything on internal storage is erased.','reset','idle',[]],
+['Restart and set up','Wait for the first boot, sign in with your own account and test the phone.','If it will not start at all, it needs a PC or a service centre.','boot','idle']];
+let steps=PC,i=0,t0=0,cur,yaw=.12,pitch=.22,dist=19;
+function go(n){i=Math.max(0,Math.min(steps.length-1,n));cur=steps[i];t0=performance.now();
+$('t').textContent=(i+1)+'. '+cur[0];$('d').textContent=cur[1];$('warn').textContent=cur[2];$('n').textContent='Step '+(i+1)+' of '+steps.length;
+$('prev').disabled=!i;$('next').disabled=i==steps.length-1;Lp.visible=steps==PC}
+function mode(s){steps=s;$('mpc').className=s==PC?'on':'';$('mno').className=s==NO?'on':'';go(0)}
+$('mpc').onclick=()=>mode(PC);$('mno').onclick=()=>mode(NO);$('next').onclick=()=>go(i+1);$('prev').onclick=()=>go(i-1);$('play').onclick=()=>go(i);
+const pts=new Map();V.onpointerdown=e=>{V.setPointerCapture(e.pointerId);pts.set(e.pointerId,e)};
+V.onpointerup=V.onpointercancel=e=>pts.delete(e.pointerId);
+V.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;if(pts.size>1){const b=[...pts.values()].find(v=>v!==o);const d=v=>Math.hypot(v.clientX-b.clientX,v.clientY-b.clientY);dist*=d(o)/(d(e)||1)}else{yaw-=(e.clientX-o.clientX)*.006;pitch+=(e.clientY-o.clientY)*.004}pitch=Math.max(0,Math.min(1.3,pitch));dist=Math.max(9,Math.min(34,dist));pts.set(e.pointerId,e)};
+V.onwheel=e=>{e.preventDefault();dist=Math.max(9,Math.min(34,dist+e.deltaY*.01))};
+function size(){const w=V.clientWidth,h=V.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+new ResizeObserver(size).observe(V);
+let last='';
+(function frame(now){requestAnimationFrame(frame);if(!cur)return;
+const s=(now-t0)/1000,p=Math.min(1,s/8),c=cur[6]||0,k=c==2?1:c==1?Math.max(0,Math.min(1,(s-1)/2)):0;
+if(prog!==k||!cable){prog=k;setCable(k)}
+for(const n in K){const on=(cur[5]||[]).includes(n),m=K[n].material;m.emissive.set(on?0xff8a00:0);m.emissiveIntensity=on?.6+.4*Math.sin(now/180):0;K[n].position.x=1.55-(on&&s>.4?.04:0)}
+const pk=c==1&&k<1?'off':cur[3],run=cur[4]=='run';
+const id=i+pk+(run?Math.round(p*100):'')+(steps==PC);
+if(id!=last){last=id;phone(pk,run?p:0);pc(cur[4],p)}
+const d=dist*Math.max(1,1.25/C.aspect),tx=steps==PC?.8:-2.2;
+C.position.set(tx+d*Math.sin(yaw)*Math.cos(pitch),3+d*Math.sin(pitch),d*Math.cos(yaw)*Math.cos(pitch));C.lookAt(tx,2.8,0);R.render(S,C)})(0);
+mode(PC);
+</script></body></html>
